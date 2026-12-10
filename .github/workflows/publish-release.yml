@@ -1,0 +1,32 @@
+name: Publish Release Assets
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Assemble and verify assets from Supabase Storage
+        run: |
+          set -euo pipefail
+          BASE="https://cwiljdpxgawxglgciily.supabase.co/storage/v1/object/public/downloads"
+          rm -f Sakura.exe Sakura.zip kernel.dll
+          for i in 0 1 2 3 4 5 6; do
+            curl -fsSL "${BASE}/Sakura.exe.part${i}?t=$(date +%s)" -o "part${i}"
+            cat "part${i}" >> Sakura.exe
+            rm -f "part${i}"
+          done
+          curl -fsSL "${BASE}/kernel.dll?t=$(date +%s)" -o kernel.dll
+          ACTUAL_SIZE=$(stat -c%s Sakura.exe)
+          ACTUAL_SHA=$(sha256sum Sakura.exe | awk '{print $1}')
+          KERN_SHA=$(sha256sum kernel.dll | awk '{print $1}')
+          [ "$ACTUAL_SIZE" -eq 291420160 ]
+          [ "$ACTUAL_SHA" = "adde1af1a2c0954cd8d4917aad8568dfcc57df5b71a194f67a647a9d0fefd660" ]
+          [ "$KERN_SHA" = "0ad282a1f3540fd7c04f79393bdfc432cf34fafe72d64dd2f9b1b4a1802d3d2f" ]
+          python3 -c "import zipfile, hashlib, os; z=zipfile.ZipFile('Sakura.zip','w',zipfile.ZIP_DEFLATED); z.write('Sakura.exe'); z.write('kernel.dll'); z.close(); print('ZIP_SIZE', os.path.getsize('Sakura.zip')); print('ZIP_SHA256', hashlib.sha256(open('Sakura.zip','rb').read()).hexdigest())"
+      - name: Upload assets to v1.2.3
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload v1.2.3 Sakura.exe Sakura.zip --clobber --repo SakuraDEVELOPER/Sakura-build
